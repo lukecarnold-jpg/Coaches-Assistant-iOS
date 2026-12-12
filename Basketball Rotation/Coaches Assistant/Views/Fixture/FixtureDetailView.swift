@@ -23,6 +23,7 @@ struct FixtureDetailView: View {
     @State private var showEndFixtureConfirm = false
     @State private var showTeamScoreSheet = false
     @State private var showOpponentScoreSheet = false
+    @State private var showTimeoutDialog = false
 
     private var sport: Sport { fixture.sportValue }
     private var rules: SportRules { sport.rules }
@@ -71,6 +72,12 @@ struct FixtureDetailView: View {
                 )
                 MatchClockSection(match: fixture) {
                     fixture.resetClock(in: modelContext)
+                }
+                // Re-renders each second so the countdown stays current.
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    if let seconds = fixture.activeTimeoutSecondsRemaining(now: context.date) {
+                        TimeoutCountdownBanner(seconds: seconds)
+                    }
                 }
                 if fixture.onFieldPlayerIDs.isEmpty && !fixture.isEnded {
                     LineupBanner(starterCount: rules.onFieldCount) { showLineupSetup = true }
@@ -177,6 +184,25 @@ struct FixtureDetailView: View {
             ActionButton(title: "Sub", icon: "arrow.left.arrow.right", color: .purple, isDisabled: hasNoSubstitutesAvailable) {
                 showSubstitution = true
             }
+            if sport.timeoutRules != nil {
+                ActionButton(title: "Timeout", icon: "timer", color: .orange) {
+                    showTimeoutDialog = true
+                }
+                .confirmationDialog("Timeout", isPresented: $showTimeoutDialog) {
+                    // Hidden, not disabled, when our team has none left.
+                    if fixture.teamTimeoutsRemaining() != 0 {
+                        Button("Team Timeout") {
+                            fixture.callTimeout(by: .team, in: modelContext)
+                        }
+                    }
+                    Button("\(opponentLabel) Timeout") {
+                        fixture.callTimeout(by: .opponent, in: modelContext)
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text(timeoutMessage)
+                }
+            }
             ActionButton(title: fixture.currentPeriod >= fixture.totalPeriods ? "Overtime" : "Next Period", icon: "forward.end.fill", color: .blue) {
                 showAdvancePeriodConfirm = true
             }
@@ -204,6 +230,19 @@ struct FixtureDetailView: View {
                 Text("Final score: \(fixture.teamScore) – \(fixture.opponentScore)")
             }
         }
+    }
+
+    private var opponentLabel: String {
+        fixture.opponentName.isEmpty ? "Opponent" : fixture.opponentName
+    }
+
+    private var timeoutMessage: String {
+        guard let remaining = fixture.teamTimeoutsRemaining() else {
+            return "Calling a timeout stops the clock."
+        }
+        return remaining > 0
+            ? "Team timeouts left: \(remaining). Calling a timeout stops the clock."
+            : "No team timeouts left."
     }
 
     /// Sports with a single discipline action (Basketball's "Foul") name the
@@ -358,6 +397,26 @@ struct FixtureEventRowView: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Countdown for the timeout currently running, shown under the clock.
+private struct TimeoutCountdownBanner: View {
+    let seconds: Int
+
+    var body: some View {
+        HStack {
+            Image(systemName: "timer")
+            Text("Timeout")
+            Spacer()
+            Text(formatClock(seconds)).monospacedDigit()
+        }
+        .font(.headline)
+        .padding()
+        .frame(maxWidth: .infinity)
+        .background(Color.orange.opacity(0.2), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Timeout, \(seconds) seconds left")
     }
 }
 
