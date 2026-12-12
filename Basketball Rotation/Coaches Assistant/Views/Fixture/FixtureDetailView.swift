@@ -93,15 +93,13 @@ struct FixtureDetailView: View {
         .navigationTitle("vs \(fixture.opponentName)")
         .navigationBarTitleDisplayMode(.inline)
         // Pinned under the navigation bar, so it stays visible while scrolling.
-        // Only sports with timeouts get the per-second timeline, and an inactive
-        // timeline has zero height, so it adds no space.
-        .safeAreaInset(edge: .top) {
+        // Only sports with timeouts get the per-second timeline. With spacing 0 and
+        // no active timeout the inset is empty, so it takes no space.
+        .safeAreaInset(edge: .top, spacing: 0) {
             if sport.timeoutRules != nil {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     if let seconds = fixture.activeTimeoutSecondsRemaining(now: context.date) {
                         TimeoutCountdownBanner(seconds: seconds)
-                            .padding(.horizontal)
-                            .padding(.top, 4)
                     }
                 }
             }
@@ -408,7 +406,8 @@ struct FixtureEventRowView: View {
     }
 }
 
-/// Countdown for the timeout currently running, shown under the clock.
+/// Countdown for the timeout currently running, pinned under the navigation bar.
+/// The background is opaque so scrolled content doesn't show through.
 private struct TimeoutCountdownBanner: View {
     let seconds: Int
 
@@ -422,7 +421,15 @@ private struct TimeoutCountdownBanner: View {
         .font(.headline)
         .padding()
         .frame(maxWidth: .infinity)
-        .background(Color.orange.opacity(0.2), in: RoundedRectangle(cornerRadius: 12))
+        .background {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(.systemBackground))
+                .overlay(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.2)))
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity)
+        .background(Color(.systemBackground))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Timeout, \(seconds) seconds left")
     }

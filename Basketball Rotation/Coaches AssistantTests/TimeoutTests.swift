@@ -178,11 +178,26 @@ struct TimeoutTests {
         #expect(fixture.activeTimeoutSecondsRemaining() == nil)
     }
 
+    @Test func countdownStaysClearedWhenPlayResumesAndClockStopsAgain() throws {
+        let context = try makeContext()
+        let fixture = makeFixture(.basketball, format: "quarters", minutes: 10)
+        context.insert(fixture)
+        fixture.callTimeout(by: .team, in: context)
+        #expect(fixture.activeTimeoutSecondsRemaining() != nil)
+
+        // Play resumes for 20 seconds, then the clock is stopped again (e.g. a foul).
+        let resumedAt = Date()
+        fixture.startClock(now: resumedAt)
+        fixture.stopClock(now: resumedAt.addingTimeInterval(20))
+        #expect(fixture.activeTimeoutSecondsRemaining() == nil)
+    }
+
     @Test func countdownClearsWhenFixtureEnds() throws {
         let context = try makeContext()
         let fixture = makeFixture(.basketball, format: "quarters", minutes: 10)
         context.insert(fixture)
         fixture.callTimeout(by: .team, in: context)
+        #expect(fixture.activeTimeoutSecondsRemaining() != nil)
 
         fixture.endFixture(in: context)
         #expect(fixture.activeTimeoutSecondsRemaining() == nil)
@@ -195,7 +210,11 @@ struct TimeoutTests {
         for _ in 0..<5 {
             fixture.callTimeout(by: .team, in: context)
         }
+        #expect(fixture.teamTimeoutsRemaining() == 0)
+        #expect(fixture.callTimeout(by: .team, in: context) == false)
+
         #expect(fixture.callTimeout(by: .opponent, in: context))
+        #expect(fixture.events.filter { $0.eventKind == .timeout && $0.actionCode == TimeoutCaller.opponent.rawValue }.count == 1)
     }
 
     @Test func timeoutRowTitlesDistinguishTeams() {
