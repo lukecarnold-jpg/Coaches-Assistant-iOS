@@ -64,8 +64,17 @@ enum MatchLiveActivityController {
         enqueue {
             defer { pendingStarts.remove(matchID) }
             // Look the match up again rather than trusting the object captured above. It may
-            // have been deleted from another context (Settings) while this start waited.
-            guard let live = liveFixture(matchID: matchID, in: context), activity(for: matchID) == nil else { return }
+            // have been deleted from another context (Settings) while this start waited. A match
+            // that was never saved has no context to look up in, so its start is skipped.
+            let live: Fixture
+            do {
+                guard let found = try liveFixture(matchID: matchID, in: context) else { return }
+                live = found
+            } catch {
+                print("Couldn't look up match for Live Activity: \(error)")
+                return
+            }
+            guard activity(for: matchID) == nil else { return }
             guard !live.isEnded, live.clockIsRunning else { return }
             let latest = state(for: live)
             // Same stale date as updates, so the first activity also goes stale when the period ends.
@@ -79,10 +88,12 @@ enum MatchLiveActivityController {
     }
 
     /// The match with this ID as it is in `context` now, or nil if it no longer exists.
-    private static func liveFixture(matchID: String, in context: ModelContext?) -> Fixture? {
+    private static func liveFixture(matchID: String, in context: ModelContext?) throws -> Fixture? {
         guard let context, let id = UUID(uuidString: matchID) else { return nil }
         let descriptor = FetchDescriptor<Fixture>(predicate: #Predicate { $0.fixtureID == id })
-        return try? context.fetch(descriptor).first
+        // A fetch can still return an object that another context has deleted, so check it too.
+        guard let match = try context.fetch(descriptor).first, !match.isDeleted else { return nil }
+        return match
     }
 
     /// The most recent queued update. Each new update waits for it, so updates reach

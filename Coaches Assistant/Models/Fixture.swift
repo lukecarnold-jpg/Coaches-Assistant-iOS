@@ -99,8 +99,7 @@ final class Fixture {
         let selected = requested.filter { names[$0] != nil }
         let previous = Set(onFieldPlayerIDs)
         let isTipOff = currentPeriod == 1 && currentElapsedSeconds() == 0
-        // "Nothing has happened yet": no event after 0:00. Substitutions at 0:00 are checked
-        // separately, below.
+        // "Nothing has happened yet": no event after 0:00. Substitutions are checked separately, below.
         let nothingHasHappenedYet = !events.contains { $0.periodNumber > 1 || $0.elapsedSeconds > 0 }
         // Any player substitution blocks a tip-off correction. Otherwise a player subbed off and
         // back on at 0:00 would be credited with minutes they never played. The starting lineup
