@@ -1,32 +1,44 @@
 # CLAUDE.md
 
-Project guidance for Claude Code. The iOS app lives in `Coaches Assistant/` and the Xcode project in `Coaches Assistant.xcodeproj/`.
+Project guidance for Claude Code. The git repo root is this directory. The Xcode project lives in `Basketball Rotation/`:
+
+- App sources: `Basketball Rotation/Coaches Assistant/`
+- Xcode project: `Basketball Rotation/Coaches Assistant.xcodeproj/`
+- Unit tests: `Basketball Rotation/Coaches AssistantTests/`
+- UI tests: `Basketball Rotation/Coaches AssistantUITests/`
+- Live Activity extension: `Basketball Rotation/MatchLiveActivity/`
+- CI workflow: `.github/workflows/ci.yml`
 
 ## Post-push Opus review (required)
 
-Every time a commit is pushed to git, the project must be reviewed by the Opus model.
+Every time commits are pushed to git, the pushed changes must be reviewed by the Opus model.
 
-**Trigger:** a `git commit` followed by a successful `git push` (to any branch) in this session.
+**Trigger:** a `git push` that succeeds, to any branch, in this session. One review covers every commit in the pushed range, not one review per commit.
 
 **Procedure:**
 
-1. Once the push has succeeded, identify the pushed commit(s): the commit SHA(s) and the range pushed (for example `origin/<branch>..HEAD` before the push, or the commit just created).
-2. Launch a review using the Agent tool with `model: "opus"` (subagent type `general-purpose`). Give the agent:
-   - The commit SHA(s), branch name, and the output of `git show --stat` and `git diff <base>..<sha>` for the pushed range.
-   - The instruction to review the change in the context of the whole project (read the surrounding Swift files as needed), not just the diff.
+1. Before pushing, record the base of the range to be pushed:
+   - If the branch already tracks a remote branch, run `git rev-parse @{u}` and use that as the base.
+   - If the branch is new (no upstream yet), use `git merge-base origin/main HEAD` as the base.
+2. Push. If the push fails, stop here. No review is run.
+3. After the push succeeds, launch a review using the Agent tool with `model: "opus"` (subagent type `general-purpose`). Give the agent:
+   - The base and HEAD SHAs, the branch name, and the output of `git log --oneline <base>..HEAD` and `git diff <base>..HEAD --stat`, plus the full diff.
+   - The instruction to review the change in the context of the whole project (read surrounding Swift files as needed), not just the diff.
    - The focus areas below.
    - The instruction to be read-only: do not edit, commit, or push anything.
-3. Report the Opus review results to the user in the final message of the turn, grouped by severity (bugs, risks, nits). If the review finds nothing, say so explicitly.
-4. Do not apply the review's fixes automatically. Wait for the user to ask for them.
+4. If the review agent fails, or the Opus model is unavailable, retry once. If it still fails, tell the user explicitly that the review did not run and why. Never skip the review silently.
+5. Report the Opus review results to the user in the final message of the turn, grouped by severity (bugs, risks, nits). If the review finds nothing, say so explicitly.
+6. Do not apply the review's fixes automatically. Wait for the user to ask for them.
 
 **Review focus areas:**
 
 - Correctness bugs and crashes (force unwraps, out-of-range indexes, race conditions, main-actor violations).
 - SwiftUI state and data correctness (SwiftData/model mutations, `@State`/`@Observable` misuse, stale views).
-- Consistency with the project's conventions (see below).
-- Regressions in the tested areas (`Coaches AssistantTests`, `Coaches AssistantUITests`) and whether the change needs new tests.
-- Localization: new user-facing strings should be in `Localizable.xcstrings`.
-- Security: API keys must stay in the Keychain (`KeychainHelper.swift`, `AIAPIKeyStore.swift`), never in source, logs, or `UserDefaults`.
+- Consistency with the project conventions below.
+- Regressions in the tested areas and whether the change needs new tests.
+- Localization: new user-facing strings should be in `Basketball Rotation/Coaches Assistant/Localizable.xcstrings`.
+- Security: API keys must stay in the Keychain (`Services/KeychainHelper.swift`, `Services/AIAPIKeyStore.swift`), never in source, logs, or `UserDefaults`.
+- CI: changes that would break the build or test jobs in `.github/workflows/ci.yml`.
 
 **Skip the review** only when the push fails, or when the user explicitly says not to review a particular push.
 
@@ -35,8 +47,9 @@ Every time a commit is pushed to git, the project must be reviewed by the Opus m
 - Swift naming: PascalCase for types, camelCase for properties and methods.
 - SwiftUI: `@State private var` for view state, `let` for constants, UI defined in `body`.
 - Use async/await rather than Combine.
-- Avoid force unwrapping.
-- Tests use the Swift Testing framework for unit tests and XCUIAutomation for UI tests.
+- Avoid force unwrapping. Use `guard let` and throw or handle the error instead.
+- Unit tests use the Swift Testing framework (`import Testing`).
+- UI tests use XCTest (`import XCTest`, `XCTestCase`, XCUIApplication).
 - 4-space indentation.
 - Keep changes limited to what was requested.
 
@@ -44,9 +57,9 @@ Every time a commit is pushed to git, the project must be reviewed by the Opus m
 
 - Build with `BuildProject` from the `xcode-tools` MCP server.
 - Check edited Swift files with `XcodeRefreshCodeIssuesInFile` before building.
-- Look up Apple APIs with `DocumentationSearch`, especially for Liquid Glass, FoundationModels, and SwiftUI.
+- Look up Apple APIs with `DocumentationSearch`, especially for Liquid Glass and SwiftUI.
 
 ## Git
 
 - Commit messages and PR descriptions end with the attribution lines supplied by the harness.
-- Do not commit `xcuserdata` changes (`UserInterfaceState.xcuserstate`, `xcschememanagement.plist`).
+- Per-user Xcode state (`xcuserdata/`) is ignored by `.gitignore` and must not be committed. Stage files by name rather than with `git add -A`.

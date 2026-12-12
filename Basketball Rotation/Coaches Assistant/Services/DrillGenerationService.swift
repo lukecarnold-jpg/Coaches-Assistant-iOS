@@ -118,7 +118,9 @@ struct ClaudeDrillService: DrillGenerating {
     var model: String = AIProvider.claude.defaultModel
 
     func generateDrills(ageGroup: String, apiKey: String, sport: Sport) async throws -> [String] {
-        let url = URL(string: "https://api.anthropic.com/v1/messages")!
+        guard let url = URL(string: "https://api.anthropic.com/v1/messages") else {
+            throw DrillGenerationError.apiError("Invalid Anthropic endpoint URL.")
+        }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
@@ -150,7 +152,9 @@ struct OpenAIDrillService: DrillGenerating {
     var model: String = AIProvider.openAI.defaultModel
 
     func generateDrills(ageGroup: String, apiKey: String, sport: Sport) async throws -> [String] {
-        let url = URL(string: "https://api.openai.com/v1/responses")!
+        guard let url = URL(string: "https://api.openai.com/v1/responses") else {
+            throw DrillGenerationError.apiError("Invalid OpenAI endpoint URL.")
+        }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
