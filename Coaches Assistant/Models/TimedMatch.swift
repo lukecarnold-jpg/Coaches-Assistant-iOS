@@ -58,6 +58,9 @@ nonisolated protocol TimedMatch: AnyObject {
     var clockIsRunning: Bool { get set }
     var clockStartedAt: Date? { get set }
     var startingLineupIDs: [String] { get set }
+    /// When the clock was last started. Unlike `clockStartedAt`, this survives stopping,
+    /// so it records that play resumed even after a short run. Clock corrections don't set it.
+    var clockLastStartedAt: Date? { get set }
 
     /// The model's event log, projected into the shape `minutesPlayedSeconds()` needs.
     var playingTimeEvents: [PlayingTimeEvent] { get }
@@ -133,6 +136,7 @@ nonisolated extension TimedMatch {
         guard !clockIsRunning, !isEnded, !clockHasExpired(now: now) else { return }
         clockIsRunning = true
         clockStartedAt = now
+        clockLastStartedAt = now
     }
 
     func stopClock(now: Date = Date()) {

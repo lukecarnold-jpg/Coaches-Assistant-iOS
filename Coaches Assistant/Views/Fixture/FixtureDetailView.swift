@@ -23,6 +23,7 @@ struct FixtureDetailView: View {
     @State private var showEndFixtureConfirm = false
     @State private var showTeamScoreSheet = false
     @State private var showOpponentScoreSheet = false
+    @State private var showTimeoutDialog = false
 
     private var sport: Sport { fixture.sportValue }
     private var rules: SportRules { sport.rules }
@@ -91,6 +92,18 @@ struct FixtureDetailView: View {
         }
         .navigationTitle("vs \(fixture.opponentName)")
         .navigationBarTitleDisplayMode(.inline)
+        // Pinned under the navigation bar, so it stays visible while scrolling.
+        // Only sports with timeouts get the per-second timeline. With spacing 0 and
+        // no active timeout the inset is empty, so it takes no space.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if sport.timeoutRules != nil {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    if let seconds = fixture.activeTimeoutSecondsRemaining(now: context.date) {
+                        TimeoutCountdownBanner(seconds: seconds)
+                    }
+                }
+            }
+        }
         .keepsScreenAwake(fixture.isGameDayModeActive && !fixture.isEnded)
         // Mirror score, period and clock to the Lock Screen / Dynamic Island.
         .onAppear { MatchLiveActivityController.sync(fixture) }
@@ -177,6 +190,25 @@ struct FixtureDetailView: View {
             ActionButton(title: "Sub", icon: "arrow.left.arrow.right", color: .purple, isDisabled: hasNoSubstitutesAvailable) {
                 showSubstitution = true
             }
+            if sport.timeoutRules != nil {
+                ActionButton(title: "Timeout", icon: "timer", color: .orange) {
+                    showTimeoutDialog = true
+                }
+                .confirmationDialog("Timeout", isPresented: $showTimeoutDialog) {
+                    // Hidden, not disabled, when our team has none left.
+                    if fixture.teamTimeoutsRemaining() != 0 {
+                        Button("Team Timeout") {
+                            fixture.callTimeout(by: .team, in: modelContext)
+                        }
+                    }
+                    Button("\(opponentLabel) Timeout") {
+                        fixture.callTimeout(by: .opponent, in: modelContext)
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text(timeoutMessage)
+                }
+            }
             ActionButton(title: fixture.currentPeriod >= fixture.totalPeriods ? "Overtime" : "Next Period", icon: "forward.end.fill", color: .blue) {
                 showAdvancePeriodConfirm = true
             }
@@ -204,6 +236,19 @@ struct FixtureDetailView: View {
                 Text("Final score: \(fixture.teamScore) – \(fixture.opponentScore)")
             }
         }
+    }
+
+    private var opponentLabel: String {
+        fixture.opponentName.isEmpty ? "Opponent" : fixture.opponentName
+    }
+
+    private var timeoutMessage: String {
+        guard let remaining = fixture.teamTimeoutsRemaining() else {
+            return "Calling a timeout stops the clock."
+        }
+        return remaining > 0
+            ? "Team timeouts left: \(remaining). Calling a timeout stops the clock."
+            : "No team timeouts left."
     }
 
     /// Sports with a single discipline action (Basketball's "Foul") name the
@@ -358,6 +403,34 @@ struct FixtureEventRowView: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Countdown for the timeout currently running, pinned under the navigation bar.
+/// The background is opaque so scrolled content doesn't show through.
+private struct TimeoutCountdownBanner: View {
+    let seconds: Int
+
+    var body: some View {
+        HStack {
+            Image(systemName: "timer")
+            Text("Timeout")
+            Spacer()
+            Text(formatClock(seconds)).monospacedDigit()
+        }
+        .font(.headline)
+        .padding()
+        .frame(maxWidth: .infinity)
+        .background {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(.systemBackground))
+                .overlay(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.2)))
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 4)
+        .background(Color(.systemBackground))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Timeout, \(seconds) seconds left")
     }
 }
 

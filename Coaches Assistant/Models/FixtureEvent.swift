@@ -11,6 +11,7 @@ nonisolated enum FixtureEventType: String, CaseIterable {
     case fixtureEnd      = "Fixture End"
     case note            = "Note"
     case mvpVote         = "MVP Vote"
+    case timeout         = "Timeout"
 
     /// Sport-agnostic fallback icon. Per-sport discipline/scoring icons resolve
     /// through `FixtureEvent.symbolName(for:)` first.
@@ -25,6 +26,7 @@ nonisolated enum FixtureEventType: String, CaseIterable {
         case .fixtureEnd:      return "flag.checkered"
         case .note:            return "note.text"
         case .mvpVote:         return "star"
+        case .timeout:         return "timer"
         }
     }
 }
@@ -62,6 +64,12 @@ final class FixtureEvent {
         }
         if eventKind == .fixtureEnd {
             return "\(sport.rules.matchTerm) End"
+        }
+        if eventKind == .timeout {
+            if actionCode == TimeoutCaller.opponent.rawValue {
+                return opponentName.isEmpty ? "Opponent Timeout" : "\(opponentName) Timeout"
+            }
+            return "Team Timeout"
         }
         guard eventKind == .opponentScore, !opponentName.isEmpty else {
             return eventType

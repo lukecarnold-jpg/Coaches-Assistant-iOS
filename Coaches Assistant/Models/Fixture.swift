@@ -27,6 +27,9 @@ final class Fixture {
     var elapsedSeconds: Int
     var clockIsRunning: Bool
     var clockStartedAt: Date?
+    // Optional with a nil default so SwiftData's lightweight migration can add it to
+    // existing stores. Set by `startClock`; see `TimedMatch.clockLastStartedAt`.
+    var clockLastStartedAt: Date? = nil
 
     // Stored as UUIDString arrays — SwiftData does not reliably persist [UUID]
     var startingLineupIDs: [String] = []
