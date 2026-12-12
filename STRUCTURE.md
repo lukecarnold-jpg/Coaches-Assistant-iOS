@@ -11,7 +11,6 @@ Coaches Assistant/
 ├── Coaches Assistant.xcodeproj/               # Xcode project configuration and scheme settings
 ├── Coaches Assistant/                         # Application source code
 │   ├── CoachesAssistantApp.swift             # App entry point, SwiftData schema configuration & theme
-│   ├── ContentView.swift                     # Basketball navigation (TabView / NavigationSplitView)
 │   ├── Assets.xcassets/                      # App icon, accent colors, and asset catalogs
 │   │
 │   ├── Models/                               # SwiftData @Model schema definitions & Domain Types
@@ -37,7 +36,7 @@ Coaches Assistant/
 │   └── Views/                                # SwiftUI presentation layer
 │       ├── Sport/                            # Multi-sport root and chrome
 │       │   ├── RootView.swift                # Root coordinator switching between landing & sport home
-│       │   ├── SportSelectionView.swift      # 15-sport categorized selection grid
+│       │   ├── SportSelectionView.swift      # 16-sport categorized selection grid
 │       │   ├── SportHomeView.swift           # Per-sport navigation container
 │       │   ├── SportChrome.swift             # Top navigation bar with sport switch action
 │       │   └── SportEnvironment.swift        # SwiftUI environment injection for active sport

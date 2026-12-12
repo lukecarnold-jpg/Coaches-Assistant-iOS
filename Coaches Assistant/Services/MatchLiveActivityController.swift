@@ -40,10 +40,12 @@ enum MatchLiveActivityController {
     static func sync(_ fixture: Fixture) {
         let matchID = fixture.fixtureID.uuidString
         let isEnded = fixture.isEnded
-        let content = ActivityContent(state: state(for: fixture), staleDate: nil)
+        let state = state(for: fixture)
+        // Once the running period is due to end, the content is out of date until the app next updates it.
+        let content = ActivityContent(state: state, staleDate: state.periodEndsAt)
 
         if activity(for: matchID) != nil {
-            Task { await apply(content, toMatch: matchID, ending: isEnded) }
+            enqueue { await apply(content, toMatch: matchID, ending: isEnded) }
             return
         }
 
@@ -55,6 +57,24 @@ enum MatchLiveActivityController {
         } catch {
             print("Couldn't start Live Activity: \(error)")
         }
+    }
+
+    /// The most recent queued update. Each new update waits for it, so updates reach
+    /// the system in the order they were made and an older one can't overwrite a newer one.
+    private static var pendingUpdate: Task<Void, Never>?
+
+    private static func enqueue(_ work: @escaping () async -> Void) {
+        let previous = pendingUpdate
+        pendingUpdate = Task {
+            await previous?.value
+            await work()
+        }
+    }
+
+    /// Removes the Live Activity for a match that has been deleted, so it doesn't stay
+    /// on the Lock Screen after the match is gone.
+    static func end(matchID: String) {
+        enqueue { await dismiss(matchID: matchID) }
     }
 
     nonisolated private static func activity(for matchID: String) -> Activity<MatchActivityAttributes>? {
@@ -71,5 +91,11 @@ enum MatchLiveActivityController {
         } else {
             await existing.update(content)
         }
+    }
+
+    @concurrent
+    nonisolated private static func dismiss(matchID: String) async {
+        guard let existing = activity(for: matchID) else { return }
+        await existing.end(nil, dismissalPolicy: .immediate)
     }
 }

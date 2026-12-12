@@ -160,29 +160,8 @@ struct FixtureSubstitutionView: View {
                 }
             }
 
-            let outEvent = FixtureEvent(
-                fixture: fixture,
-                eventType: .substitutionOut,
-                playerID: outPlayer.playerID,
-                playerName: outPlayer.name,
-                detail: "Out → \(inPlayer.name)",
-                periodNumber: fixture.currentPeriod,
-                elapsedSeconds: elapsed
-            )
-            modelContext.insert(outEvent)
-            fixture.events.append(outEvent)
-
-            let inEvent = FixtureEvent(
-                fixture: fixture,
-                eventType: .substitutionIn,
-                playerID: inPlayer.playerID,
-                playerName: inPlayer.name,
-                detail: "In for \(outPlayer.name)",
-                periodNumber: fixture.currentPeriod,
-                elapsedSeconds: elapsed
-            )
-            modelContext.insert(inEvent)
-            fixture.events.append(inEvent)
+            fixture.logPlayerEvent(.substitutionOut, playerID: outPlayer.playerID, playerName: outPlayer.name, detail: "Out → \(inPlayer.name)", elapsed: elapsed, in: modelContext)
+            fixture.logPlayerEvent(.substitutionIn, playerID: inPlayer.playerID, playerName: inPlayer.name, detail: "In for \(outPlayer.name)", elapsed: elapsed, in: modelContext)
         }
         dismiss()
     }

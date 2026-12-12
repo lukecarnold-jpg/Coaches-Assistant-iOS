@@ -127,7 +127,9 @@ final class CricketMatch {
             theirRuns: theirRuns,
             theirWickets: theirWickets,
             weBattedFirst: weBattedFirst,
-            playersPerSide: max(playerStats.count, 2)
+            // A full side is 11 even when only some batting lines were entered (team totals
+            // only), so "all out" and "won by N wickets" don't shrink with the squad list.
+            playersPerSide: max(playerStats.count, Sport.cricket.rules.onFieldCount)
         )
     }
 }

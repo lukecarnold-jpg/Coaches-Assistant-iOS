@@ -166,11 +166,25 @@ struct OpenAIDrillService: DrillGenerating {
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw DrillGenerationError.apiError(apiErrorMessage(from: data))
         }
+        return parseDrillList(from: try Self.outputText(from: data))
+    }
+
+    /// Pulls the text out of a raw Responses API body: the `output_text` parts inside
+    /// each message item. The top-level `output_text` convenience field is added by the
+    /// SDKs, not returned by the REST API, so it isn't present here.
+    static func outputText(from data: Data) throws -> String {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let text = json["output_text"] as? String else {
+              let output = json["output"] as? [[String: Any]] else {
             throw DrillGenerationError.unparseableResponse
         }
-        return parseDrillList(from: text)
+        let parts = output
+            .flatMap { ($0["content"] as? [[String: Any]]) ?? [] }
+            .filter { $0["type"] as? String == "output_text" }
+            .compactMap { $0["text"] as? String }
+        guard !parts.isEmpty else {
+            throw DrillGenerationError.unparseableResponse
+        }
+        return parts.joined(separator: "\n")
     }
 }
 

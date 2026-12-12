@@ -163,13 +163,15 @@ nonisolated extension TimedMatch {
     /// Validates a manually entered remaining time. Seconds must be 0–59 and the
     /// total can't exceed the period length.
     func isValidRemainingTime(minutes: Int, seconds: Int) -> Bool {
-        minutes >= 0 && (0...59).contains(seconds) && minutes * 60 + seconds <= periodLengthSeconds
+        // Bound minutes before multiplying so absurd input can't overflow `minutes * 60`.
+        minutes >= 0 && minutes <= periodLengthSeconds / 60 && (0...59).contains(seconds) && minutes * 60 + seconds <= periodLengthSeconds
     }
 
     /// Sets the clock from a "time remaining" value, clamped to the period. Stops the clock.
     func setRemainingTime(minutes: Int, seconds: Int) {
+        let clampedMinutes = min(max(0, minutes), periodLengthSeconds / 60)
         let clampedSeconds = min(max(0, seconds), 59)
-        let remaining = min(max(0, minutes * 60 + clampedSeconds), periodLengthSeconds)
+        let remaining = min(max(0, clampedMinutes * 60 + clampedSeconds), periodLengthSeconds)
         elapsedSeconds = periodLengthSeconds - remaining
         clockIsRunning = false
         clockStartedAt = nil

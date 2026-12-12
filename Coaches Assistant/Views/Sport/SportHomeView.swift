@@ -36,7 +36,6 @@ struct SportHomeView: View {
                 SportSidebarNavigationView(sport: sport)
             }
         }
-        .environment(\.sport, sport)
     }
 }
 

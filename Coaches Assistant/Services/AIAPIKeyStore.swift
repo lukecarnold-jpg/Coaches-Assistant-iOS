@@ -45,11 +45,15 @@ final class AIAPIKeyStore {
             keys[provider] = KeychainHelper.read(account: provider.keychainAccount, service: Self.service)
         }
 
+        let legacy = KeychainHelper.read(account: Self.legacyGeminiAccount, service: Self.legacyGeminiService)
+        guard !legacy.isEmpty else { return }
+
+        // Copy the legacy key only when the Gemini slot is empty. Keep the legacy item
+        // if that write fails so the next launch can retry. Otherwise remove it, or a
+        // key the coach has since cleared would be restored on every launch.
         if keys[.gemini]?.isEmpty ?? true {
-            let legacy = KeychainHelper.read(account: Self.legacyGeminiAccount, service: Self.legacyGeminiService)
-            if !legacy.isEmpty {
-                setAPIKey(legacy, for: .gemini)
-            }
+            guard setAPIKey(legacy, for: .gemini) else { return }
         }
+        KeychainHelper.save("", account: Self.legacyGeminiAccount, service: Self.legacyGeminiService)
     }
 }

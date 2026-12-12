@@ -57,6 +57,18 @@ struct TimedMatchTests {
         #expect(game.elapsedSeconds == 0)
     }
 
+    @Test func hugeManualMinutesAreRejectedWithoutOverflow() {
+        let game = Fixture(sport: .basketball, opponentName: "Wildcats", periodFormat: "quarters", periodLengthMinutes: 10)
+        #expect(!game.isValidRemainingTime(minutes: Int.max, seconds: 0))
+        #expect(!game.isValidRemainingTime(minutes: Int.max / 60 + 1, seconds: 0))
+
+        // Clamps to the period instead of trapping on `minutes * 60`.
+        game.setRemainingTime(minutes: Int.max, seconds: 59)
+        #expect(game.elapsedSeconds == 0)
+        game.setRemainingTime(minutes: Int.max / 60, seconds: 0)
+        #expect(game.elapsedSeconds == 0)
+    }
+
     @Test func playingTimeIgnoresClockOverrun() {
         // Clock left running 5 minutes past the end of Q1 must not credit extra time.
         let game = Fixture(sport: .basketball, opponentName: "Wildcats", periodFormat: "quarters", periodLengthMinutes: 10)

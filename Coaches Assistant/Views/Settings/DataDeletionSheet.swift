@@ -36,6 +36,7 @@ struct DataDeletionSheet: View {
 
     @State private var selectedTargets: Set<DeletionTarget> = []
     @State private var showConfirmDialog = false
+    @State private var deletionError: String?
 
     var onDataDeleted: () -> Void
 
@@ -134,6 +135,17 @@ struct DataDeletionSheet: View {
                     : "This permanently removes the selected items and their associated event history. This cannot be undone."
                 )
             }
+            .alert(
+                "Couldn't Delete Data",
+                isPresented: Binding(
+                    get: { deletionError != nil },
+                    set: { if !$0 { deletionError = nil } }
+                )
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deletionError ?? "")
+            }
         }
     }
 
@@ -228,11 +240,14 @@ struct DataDeletionSheet: View {
     }
 
     private func performDeletion() {
+        // Live Activities for deleted fixtures are ended only once the save succeeds.
+        var endedMatchIDs: [String] = []
         do {
             if isAllSelected {
                 // Deleting parents cascades to their events, attendance, lineup
                 // slots and stat lines. Batch deletes can't be used here: they
                 // fail on models with inverse relationships.
+                endedMatchIDs = fixtures.map { $0.fixtureID.uuidString }
                 try LegacyBasketballMigration.deleteLegacyData(in: modelContext, players: true, games: true)
                 try modelContext.deleteEach(Fixture.self)
                 try modelContext.deleteEach(SquadPlayer.self)
@@ -257,6 +272,7 @@ struct DataDeletionSheet: View {
                     } else if selectedTargets.contains(.fixtures(sport)) {
                         let matchingFixtures = fixtures.filter { $0.sport == sport.rawValue }
                         for fixture in matchingFixtures {
+                            endedMatchIDs.append(fixture.fixtureID.uuidString)
                             for slot in fixture.lineupSlots {
                                 modelContext.delete(slot)
                             }
@@ -278,10 +294,13 @@ struct DataDeletionSheet: View {
                 }
             }
             try modelContext.save()
+            endedMatchIDs.forEach { MatchLiveActivityController.end(matchID: $0) }
             onDataDeleted()
             dismiss()
         } catch {
-            print("Failed to delete selected data: \(error)")
+            // Discard the unsaved deletes so the sheet doesn't leave the store half-changed.
+            modelContext.rollback()
+            deletionError = error.localizedDescription
         }
     }
 }

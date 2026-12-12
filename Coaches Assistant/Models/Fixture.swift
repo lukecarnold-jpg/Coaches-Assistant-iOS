@@ -86,6 +86,65 @@ final class Fixture {
         onFieldPlayerIDs.removeAll { $0 == player.playerID.uuidString }
     }
 
+    /// Applies the lineup chosen in the lineup sheet. `names` maps each player's ID
+    /// string to their name; IDs without a name are ignored.
+    ///
+    /// Only a lineup set at tip-off becomes the starting lineup. Any other change is
+    /// logged as substitutions at the current clock, so playing time is never
+    /// credited from minute 0 to a player who joined later.
+    func applyLineup(selected: Set<String>, names: [String: String], in context: ModelContext) {
+        let previous = Set(onFieldPlayerIDs)
+        let isTipOff = currentPeriod == 1 && currentElapsedSeconds() == 0
+
+        if previous.isEmpty && isTipOff && startingLineupIDs.isEmpty {
+            startingLineupIDs = Array(selected)
+            onFieldPlayerIDs = Array(selected)
+
+            let playerNames = selected.compactMap { names[$0] }.sorted().joined(separator: ", ")
+            let event = FixtureEvent(
+                fixture: self,
+                eventType: .substitutionIn,
+                detail: "Starting lineup: \(playerNames)",
+                periodNumber: currentPeriod,
+                elapsedSeconds: currentElapsedSeconds()
+            )
+            context.insert(event)
+            events.append(event)
+            return
+        }
+
+        let elapsed = currentElapsedSeconds()
+        for idString in previous.subtracting(selected) {
+            guard let name = names[idString] else { continue }
+            logLineupEvent(.substitutionOut, idString: idString, name: name, detail: "Out (lineup change)", elapsed: elapsed, in: context)
+        }
+        for idString in selected.subtracting(previous) {
+            guard let name = names[idString] else { continue }
+            logLineupEvent(.substitutionIn, idString: idString, name: name, detail: "In (lineup change)", elapsed: elapsed, in: context)
+        }
+        onFieldPlayerIDs = Array(selected)
+    }
+
+    /// Logs an event for a player (or a plain event when `playerID` is nil) in the current
+    /// period, at the current clock unless `elapsed` is given.
+    func logPlayerEvent(_ type: FixtureEventType, playerID: UUID?, playerName: String, detail: String, elapsed: Int? = nil, in context: ModelContext) {
+        let event = FixtureEvent(
+            fixture: self,
+            eventType: type,
+            playerID: playerID,
+            playerName: playerName,
+            detail: detail,
+            periodNumber: currentPeriod,
+            elapsedSeconds: elapsed ?? currentElapsedSeconds()
+        )
+        context.insert(event)
+        events.append(event)
+    }
+
+    private func logLineupEvent(_ type: FixtureEventType, idString: String, name: String, detail: String, elapsed: Int, in context: ModelContext) {
+        logPlayerEvent(type, playerID: UUID(uuidString: idString), playerName: name, detail: detail, elapsed: elapsed, in: context)
+    }
+
     // MARK: - Positions
 
     func lineupSlot(for playerID: UUID) -> FixtureLineupSlot? {

@@ -12,17 +12,20 @@ struct FixturePlayingTimeView: View {
         _allPlayers = Query(filter: #Predicate<SquadPlayer> { $0.sport == raw }, sort: \SquadPlayer.name)
     }
 
-    private var presentPlayers: [SquadPlayer] {
+    /// Present players, plus anyone marked absent who has already played, so their minutes
+    /// still show after they're taken off.
+    private func playingTimeRows(totals: [UUID: Int]) -> [(player: SquadPlayer, seconds: Int)] {
         let absentIDs = Set(fixture.attendances.filter { $0.isAbsent }.map { $0.playerID })
-        return allPlayers.filter { !absentIDs.contains($0.playerID) }
+        return allPlayers
+            .filter { !absentIDs.contains($0.playerID) || (totals[$0.playerID] ?? 0) > 0 }
+            .map { (player: $0, seconds: totals[$0.playerID] ?? 0) }
+            .sorted { $0.seconds > $1.seconds }
     }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1.0)) { _ in
             let totals = fixture.minutesPlayedSeconds()
-            let rows = presentPlayers
-                .map { (player: $0, seconds: totals[$0.playerID] ?? 0) }
-                .sorted { $0.seconds > $1.seconds }
+            let rows = playingTimeRows(totals: totals)
 
             Group {
                 if rows.isEmpty {

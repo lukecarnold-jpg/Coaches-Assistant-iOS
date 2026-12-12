@@ -105,9 +105,15 @@ private struct ClockText: View {
     var body: some View {
         if state.isEnded {
             Text("Final")
-        } else if let endsAt = state.periodEndsAt, endsAt > .now {
-            Text(timerInterval: Date.now...endsAt, countsDown: true)
-                .multilineTextAlignment(.center)
+        } else if let endsAt = state.periodEndsAt {
+            if endsAt > .now {
+                Text(timerInterval: Date.now...endsAt, countsDown: true)
+                    .multilineTextAlignment(.center)
+            } else {
+                // The period ran out while the app was in the background. Show zero rather
+                // than the stored remaining time, which is from before the clock started.
+                Text("00:00")
+            }
         } else {
             Text(String(format: "%02d:%02d", state.remainingSeconds / 60, state.remainingSeconds % 60))
         }

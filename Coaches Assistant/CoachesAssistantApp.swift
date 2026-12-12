@@ -60,7 +60,11 @@ struct CoachesAssistantApp: App {
 
         do {
             let container = try ModelContainer(for: schema, configurations: [config])
-            LegacyBasketballMigration.migrateIfNeeded(context: container.mainContext)
+            // Skipped for UI tests: the migration records completion in the app's real
+            // UserDefaults, which a throwaway test store must not touch.
+            if !isUITesting {
+                LegacyBasketballMigration.migrateIfNeeded(context: container.mainContext)
+            }
             return container
         } catch {
             // If the store is corrupt or schema-incompatible, move it aside rather
