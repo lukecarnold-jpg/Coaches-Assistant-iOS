@@ -119,7 +119,7 @@ struct ClaudeDrillService: DrillGenerating {
 
     func generateDrills(ageGroup: String, apiKey: String, sport: Sport) async throws -> [String] {
         guard let url = URL(string: "https://api.anthropic.com/v1/messages") else {
-            throw DrillGenerationError.apiError("Invalid Anthropic endpoint URL.")
+            throw DrillGenerationError.missingConfiguration("The Anthropic endpoint URL isn't valid.")
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -153,7 +153,7 @@ struct OpenAIDrillService: DrillGenerating {
 
     func generateDrills(ageGroup: String, apiKey: String, sport: Sport) async throws -> [String] {
         guard let url = URL(string: "https://api.openai.com/v1/responses") else {
-            throw DrillGenerationError.apiError("Invalid OpenAI endpoint URL.")
+            throw DrillGenerationError.missingConfiguration("The OpenAI endpoint URL isn't valid.")
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

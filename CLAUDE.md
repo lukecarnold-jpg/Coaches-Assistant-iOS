@@ -17,12 +17,13 @@ Every time commits are pushed to git, the pushed changes must be reviewed by the
 
 **Procedure:**
 
-1. Before pushing, record the base of the range to be pushed:
-   - If the branch already tracks a remote branch, run `git rev-parse @{u}` and use that as the base.
-   - If the branch is new (no upstream yet), use `git merge-base origin/main HEAD` as the base.
+1. Before pushing, record the base of the range to be pushed. The base must belong to the branch being pushed:
+   - If the branch already tracks a remote branch, use that branch's remote tip as the base. For the current branch, run `git rev-parse @{u}`. If pushing a different branch, run `git rev-parse <remote>/<branch>`.
+   - If the branch is new (no upstream yet), or the push is a force-push (history was rewritten, so the old remote tip may not be an ancestor of HEAD), use `git merge-base origin/main HEAD` as the base. Run `git fetch origin main` first so that `origin/main` is current.
 2. Push. If the push fails, stop here. No review is run.
 3. After the push succeeds, launch a review using the Agent tool with `model: "opus"` (subagent type `general-purpose`). Give the agent:
-   - The base and HEAD SHAs, the branch name, and the output of `git log --oneline <base>..HEAD` and `git diff <base>..HEAD --stat`, plus the full diff.
+   - The branch name, the base SHA, and the HEAD SHA.
+   - The instruction to run `git log --oneline <base>..HEAD` and `git diff <base>..HEAD` itself, and to read the diff in pieces if it is large. Do not paste the full diff into the prompt.
    - The instruction to review the change in the context of the whole project (read surrounding Swift files as needed), not just the diff.
    - The focus areas below.
    - The instruction to be read-only: do not edit, commit, or push anything.
