@@ -428,7 +428,6 @@ private struct TimeoutCountdownBanner: View {
         }
         .padding(.horizontal)
         .padding(.vertical, 4)
-        .frame(maxWidth: .infinity)
         .background(Color(.systemBackground))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Timeout, \(seconds) seconds left")

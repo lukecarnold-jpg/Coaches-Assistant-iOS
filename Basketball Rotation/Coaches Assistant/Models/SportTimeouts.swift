@@ -108,18 +108,18 @@ extension Fixture {
     }
 
     /// Seconds left in the most recent timeout, or nil when no timeout is running.
-    /// A timeout stops running when its time is up, when play resumes, when the
-    /// period advances, or when the fixture ends. Derived from the event log, so it
-    /// survives the app being backgrounded.
+    /// A timeout stops running when its time is up, when the clock is started
+    /// (play resumes), when the period advances, or when the fixture ends. Clock
+    /// corrections, such as setting the time or resetting it, don't end a timeout.
+    /// Derived from the event log, so it survives the app being backgrounded.
     func activeTimeoutSecondsRemaining(now: Date = Date()) -> Int? {
         guard let rules = sportValue.timeoutRules,
               !isEnded,
               !clockIsRunning,
               let latest = events.filter({ $0.eventKind == .timeout }).max(by: { $0.timestamp < $1.timestamp }),
               latest.periodNumber == currentPeriod,
-              // The clock only moves while it runs, so any change in elapsed time
-              // since the timeout means play resumed, even if the clock is stopped again.
-              latest.elapsedSeconds == elapsedSeconds
+              // Play resumed if the clock was started after the timeout was called.
+              clockLastStartedAt.map({ $0 <= latest.timestamp }) ?? true
         else { return nil }
         let left = rules.secondsRemaining(calledAt: latest.timestamp, now: now)
         return left > 0 ? left : nil

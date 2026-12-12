@@ -192,6 +192,33 @@ struct TimeoutTests {
         #expect(fixture.activeTimeoutSecondsRemaining() == nil)
     }
 
+    @Test func clockCorrectionsDuringTimeoutKeepCountdown() throws {
+        let context = try makeContext()
+        let fixture = makeFixture(.basketball, format: "quarters", minutes: 10)
+        context.insert(fixture)
+        fixture.callTimeout(by: .team, in: context)
+
+        // Coach sets the clock to match the scoreboard, then resets it.
+        fixture.setRemainingTime(minutes: 5, seconds: 0)
+        #expect(fixture.activeTimeoutSecondsRemaining() != nil)
+        fixture.resetClock()
+        #expect(fixture.activeTimeoutSecondsRemaining() != nil)
+    }
+
+    @Test func subSecondRunAfterTimeoutStillCountsAsResumed() throws {
+        let context = try makeContext()
+        let fixture = makeFixture(.basketball, format: "quarters", minutes: 10)
+        context.insert(fixture)
+        fixture.callTimeout(by: .team, in: context)
+
+        // Start and stop within the same second: elapsed time doesn't change, but play resumed.
+        let resumedAt = Date().addingTimeInterval(1)
+        fixture.startClock(now: resumedAt)
+        fixture.stopClock(now: resumedAt.addingTimeInterval(0.3))
+        #expect(fixture.elapsedSeconds == 0)
+        #expect(fixture.activeTimeoutSecondsRemaining() == nil)
+    }
+
     @Test func countdownClearsWhenFixtureEnds() throws {
         let context = try makeContext()
         let fixture = makeFixture(.basketball, format: "quarters", minutes: 10)
