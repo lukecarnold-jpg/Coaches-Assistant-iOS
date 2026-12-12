@@ -3,7 +3,7 @@ import SwiftUI
 struct CustomProviderConfigView: View {
     @Environment(\.dismiss) private var dismiss
     let currentKey: String
-    let onSaveKey: (String) -> Void
+    let onSaveKey: (String) -> Bool
 
     // Edited as local copies and written to the shared settings only on Save, so Cancel discards changes.
     @State private var inputKey = ""
@@ -43,9 +43,11 @@ struct CustomProviderConfigView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        CustomProviderSettings.shared.baseURL = baseURL
-                        CustomProviderSettings.shared.model = model
-                        onSaveKey(inputKey)
+                        // Settings are written only if the key saved, so a failed save changes nothing.
+                        if onSaveKey(inputKey) {
+                            CustomProviderSettings.shared.baseURL = baseURL
+                            CustomProviderSettings.shared.model = model
+                        }
                         dismiss()
                     }
                 }

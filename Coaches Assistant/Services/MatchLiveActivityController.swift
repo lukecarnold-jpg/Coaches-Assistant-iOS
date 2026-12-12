@@ -37,12 +37,16 @@ enum MatchLiveActivityController {
 
     /// Brings the Live Activity in line with the match: starts one the first time
     /// the clock runs, updates it on every change, and ends it at full time.
+    /// Match IDs with a start already queued. Only one start per match can wait, and it
+    /// reads the match's state when it runs, so later changes are never lost.
+    private static var pendingStarts: Set<String> = []
+
     static func sync(_ fixture: Fixture) {
         let matchID = fixture.fixtureID.uuidString
         let isEnded = fixture.isEnded
-        let state = state(for: fixture)
+        let currentState = state(for: fixture)
         // Once the running period is due to end, the content is out of date until the app next updates it.
-        let content = ActivityContent(state: state, staleDate: state.periodEndsAt)
+        let content = ActivityContent(state: currentState, staleDate: currentState.periodEndsAt)
 
         if activity(for: matchID) != nil {
             enqueue { await apply(content, toMatch: matchID, ending: isEnded) }
@@ -52,10 +56,18 @@ enum MatchLiveActivityController {
         // Only start once the match is actually underway, and only if the person
         // allows Live Activities for the app.
         guard !isEnded, fixture.clockIsRunning, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        do {
-            _ = try Activity.request(attributes: attributes(for: fixture), content: content)
-        } catch {
-            print("Couldn't start Live Activity: \(error)")
+        guard !pendingStarts.contains(matchID) else { return }
+        pendingStarts.insert(matchID)
+        // Queued behind any pending end or update for this match, so the start can't race them.
+        enqueue {
+            defer { pendingStarts.remove(matchID) }
+            guard activity(for: matchID) == nil, !fixture.isEnded, fixture.clockIsRunning else { return }
+            let startContent = ActivityContent(state: state(for: fixture), staleDate: nil)
+            do {
+                _ = try Activity.request(attributes: attributes(for: fixture), content: startContent)
+            } catch {
+                print("Couldn't start Live Activity: \(error)")
+            }
         }
     }
 

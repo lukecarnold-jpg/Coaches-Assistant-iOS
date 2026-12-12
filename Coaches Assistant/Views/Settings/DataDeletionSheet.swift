@@ -36,7 +36,7 @@ struct DataDeletionSheet: View {
 
     @State private var selectedTargets: Set<DeletionTarget> = []
     @State private var showConfirmDialog = false
-    @State private var deletionError: String?
+    @State private var showDeletionFailed = false
 
     var onDataDeleted: () -> Void
 
@@ -135,16 +135,10 @@ struct DataDeletionSheet: View {
                     : "This permanently removes the selected items and their associated event history. This cannot be undone."
                 )
             }
-            .alert(
-                "Couldn't Delete Data",
-                isPresented: Binding(
-                    get: { deletionError != nil },
-                    set: { if !$0 { deletionError = nil } }
-                )
-            ) {
+            .alert("Couldn't Delete Data", isPresented: $showDeletionFailed) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(deletionError ?? "")
+                Text("The selected data couldn't be deleted. Nothing has been changed.")
             }
         }
     }
@@ -240,67 +234,70 @@ struct DataDeletionSheet: View {
     }
 
     private func performDeletion() {
-        // Live Activities for deleted fixtures are ended only once the save succeeds.
-        var endedMatchIDs: [String] = []
+        // Deletes run in their own context. If the save fails, nothing is written,
+        // and any unsaved edits elsewhere in the app stay on the main context.
+        let context = ModelContext(modelContext.container)
         do {
+            let allFixtures = try context.fetch(FetchDescriptor<Fixture>())
+            let allSquadPlayers = try context.fetch(FetchDescriptor<SquadPlayer>())
+            let allCricketMatches = try context.fetch(FetchDescriptor<CricketMatch>())
+            // Live Activities for deleted fixtures are ended only once the save succeeds.
+            var endedMatchIDs: [String] = []
+
             if isAllSelected {
                 // Deleting parents cascades to their events, attendance, lineup
                 // slots and stat lines. Batch deletes can't be used here: they
                 // fail on models with inverse relationships.
-                endedMatchIDs = fixtures.map { $0.fixtureID.uuidString }
-                try LegacyBasketballMigration.deleteLegacyData(in: modelContext, players: true, games: true)
-                try modelContext.deleteEach(Fixture.self)
-                try modelContext.deleteEach(SquadPlayer.self)
-                try modelContext.deleteEach(CricketMatch.self)
+                endedMatchIDs = allFixtures.map { $0.fixtureID.uuidString }
+                try LegacyBasketballMigration.deleteLegacyData(in: context, players: true, games: true)
+                try context.deleteEach(Fixture.self)
+                try context.deleteEach(SquadPlayer.self)
+                try context.deleteEach(CricketMatch.self)
             } else {
                 // The pre-migration Basketball originals are kept as a fallback;
                 // remove them too so deleted Basketball data doesn't linger.
                 try LegacyBasketballMigration.deleteLegacyData(
-                    in: modelContext,
+                    in: context,
                     players: selectedTargets.contains(.squadPlayers(.basketball)),
                     games: selectedTargets.contains(.fixtures(.basketball))
                 )
 
                 for sport in Sport.allCases {
                     if sport.rules.isStatsOnly, selectedTargets.contains(.fixtures(sport)) {
-                        for match in cricketMatches {
+                        for match in allCricketMatches {
                             for line in match.playerStats {
-                                modelContext.delete(line)
+                                context.delete(line)
                             }
-                            modelContext.delete(match)
+                            context.delete(match)
                         }
                     } else if selectedTargets.contains(.fixtures(sport)) {
-                        let matchingFixtures = fixtures.filter { $0.sport == sport.rawValue }
-                        for fixture in matchingFixtures {
+                        for fixture in allFixtures where fixture.sport == sport.rawValue {
                             endedMatchIDs.append(fixture.fixtureID.uuidString)
                             for slot in fixture.lineupSlots {
-                                modelContext.delete(slot)
+                                context.delete(slot)
                             }
                             for event in fixture.events {
-                                modelContext.delete(event)
+                                context.delete(event)
                             }
                             for attendance in fixture.attendances {
-                                modelContext.delete(attendance)
+                                context.delete(attendance)
                             }
-                            modelContext.delete(fixture)
+                            context.delete(fixture)
                         }
                     }
                     if selectedTargets.contains(.squadPlayers(sport)) {
-                        let matchingPlayers = squadPlayers.filter { $0.sport == sport.rawValue }
-                        for player in matchingPlayers {
-                            modelContext.delete(player)
+                        for player in allSquadPlayers where player.sport == sport.rawValue {
+                            context.delete(player)
                         }
                     }
                 }
             }
-            try modelContext.save()
+            try context.save()
             endedMatchIDs.forEach { MatchLiveActivityController.end(matchID: $0) }
             onDataDeleted()
             dismiss()
         } catch {
-            // Discard the unsaved deletes so the sheet doesn't leave the store half-changed.
-            modelContext.rollback()
-            deletionError = error.localizedDescription
+            showDeletionFailed = true
         }
     }
 }

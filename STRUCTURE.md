@@ -39,7 +39,7 @@ Coaches Assistant/
 │       │   ├── SportSelectionView.swift      # 16-sport categorized selection grid
 │       │   ├── SportHomeView.swift           # Per-sport navigation container
 │       │   ├── SportChrome.swift             # Top navigation bar with sport switch action
-│       │   └── SportEnvironment.swift        # SwiftUI environment injection for active sport
+│       │   └── SportEnvironment.swift        # Sport colour palette (Sport.tint)
 │       │
 │       ├── Fixture/                          # Multi-sport fixture tracking
 │       │   ├── FixtureListView.swift         # Active and completed fixtures list

@@ -113,7 +113,7 @@ final class CoachesAssistantUITests: XCTestCase {
         app.buttons["Field Goal (2)"].tap()
         app.navigationBars.buttons["Log +2"].tap()
 
-        XCTAssertTrue(app.staticTexts["US score 3"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["our team score 3"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Wildcats score 2"].exists)
 
         // End the game.
