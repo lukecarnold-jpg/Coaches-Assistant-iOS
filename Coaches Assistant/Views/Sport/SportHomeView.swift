@@ -8,25 +8,28 @@ struct SportHomeView: View {
     let sport: Sport
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    /// Changes after any deletion, so data tabs rebuild and drop pushed detail screens.
+    private var revision: Int { DataRevision.shared.deletions }
+
     var body: some View {
         Group {
             if sizeClass == .compact {
                 TabView {
-                    NavigationStack { SquadRosterView(sport: sport) }
+                    NavigationStack { SquadRosterView(sport: sport).id(revision) }
                         .tabItem { Label("Roster", systemImage: "person.3.fill") }
 
                     if sport.rules.isStatsOnly {
-                        NavigationStack { CricketMatchListView() }
+                        NavigationStack { CricketMatchListView().id(revision) }
                             .tabItem { Label("Matches", systemImage: "list.bullet.rectangle.fill") }
 
-                        NavigationStack { CricketSeasonStatsView() }
+                        NavigationStack { CricketSeasonStatsView().id(revision) }
                             .tabItem { Label("Stats", systemImage: "chart.bar.fill") }
                     } else {
-                        NavigationStack { FixtureListView(sport: sport) }
+                        NavigationStack { FixtureListView(sport: sport).id(revision) }
                             .tabItem { Label(sport.rules.matchTermPlural, systemImage: "sportscourt.fill") }
                     }
 
-                    NavigationStack { SportTrainingView(sport: sport) }
+                    NavigationStack { SportTrainingView(sport: sport).id(revision) }
                         .tabItem { Label("Training", systemImage: "figure.run") }
 
                     NavigationStack { SettingsView() }

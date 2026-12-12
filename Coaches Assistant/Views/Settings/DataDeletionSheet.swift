@@ -138,7 +138,7 @@ struct DataDeletionSheet: View {
             .alert("Couldn't Delete Data", isPresented: $showDeletionFailed) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("The selected data couldn't be deleted. Nothing has been changed.")
+                Text("The selected data couldn't be deleted. Nothing was deleted.")
             }
         }
     }
@@ -302,6 +302,7 @@ struct DataDeletionSheet: View {
             }
             try context.save()
             endedMatchIDs.forEach { MatchLiveActivityController.end(matchID: $0) }
+            DataRevision.shared.recordDeletion()
             onDataDeleted()
             dismiss()
         } catch {

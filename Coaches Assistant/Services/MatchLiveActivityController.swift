@@ -59,22 +59,30 @@ enum MatchLiveActivityController {
         guard !isEnded, fixture.clockIsRunning, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         guard !pendingStarts.contains(matchID) else { return }
         pendingStarts.insert(matchID)
+        let context = fixture.modelContext
         // Queued behind any pending end or update for this match, so the start can't race them.
         enqueue {
             defer { pendingStarts.remove(matchID) }
-            // The fixture may have been deleted while this start waited, so check it's
-            // still alive before reading any of its properties.
-            guard !fixture.isDeleted, activity(for: matchID) == nil else { return }
-            guard !fixture.isEnded, fixture.clockIsRunning else { return }
-            let latest = state(for: fixture)
+            // Look the match up again rather than trusting the object captured above. It may
+            // have been deleted from another context (Settings) while this start waited.
+            guard let live = liveFixture(matchID: matchID, in: context), activity(for: matchID) == nil else { return }
+            guard !live.isEnded, live.clockIsRunning else { return }
+            let latest = state(for: live)
             // Same stale date as updates, so the first activity also goes stale when the period ends.
             let startContent = ActivityContent(state: latest, staleDate: latest.periodEndsAt)
             do {
-                _ = try Activity.request(attributes: attributes(for: fixture), content: startContent)
+                _ = try Activity.request(attributes: attributes(for: live), content: startContent)
             } catch {
                 print("Couldn't start Live Activity: \(error)")
             }
         }
+    }
+
+    /// The match with this ID as it is in `context` now, or nil if it no longer exists.
+    private static func liveFixture(matchID: String, in context: ModelContext?) -> Fixture? {
+        guard let context, let id = UUID(uuidString: matchID) else { return nil }
+        let descriptor = FetchDescriptor<Fixture>(predicate: #Predicate { $0.fixtureID == id })
+        return try? context.fetch(descriptor).first
     }
 
     /// The most recent queued update. Each new update waits for it, so updates reach
