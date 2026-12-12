@@ -67,7 +67,79 @@ struct FixtureLineupTests {
         let ghost = UUID().uuidString
 
         fixture.applyLineup(selected: [ghost], names: [:], in: context)
-        #expect(fixture.events.allSatisfy { $0.playerID == nil })
+        #expect(fixture.events.isEmpty)
+        #expect(fixture.onFieldPlayerIDs.isEmpty)
+    }
+
+    @Test func mixedSelectionMidMatchLogsOnlyNamedEntrants() throws {
+        let context = try makeContext()
+        let fixture = Fixture(sport: .basketball, opponentName: "Wildcats", periodFormat: "quarters", periodLengthMinutes: 10)
+        context.insert(fixture)
+        let a = UUID(), ghost = UUID()
+        fixture.currentPeriod = 2
+        fixture.elapsedSeconds = 300
+
+        fixture.applyLineup(selected: [a.uuidString, ghost.uuidString], names: [a.uuidString: "Ann"], in: context)
+
+        #expect(fixture.events.contains { $0.playerID == a && $0.eventKind == .substitutionIn })
+        #expect(!fixture.events.contains { $0.playerID == ghost })
+        #expect(fixture.onFieldPlayerIDs == [a.uuidString])
+    }
+
+    @Test func allUnnamedSelectionStillLogsLeavingPlayersOut() throws {
+        let context = try makeContext()
+        let fixture = Fixture(sport: .basketball, opponentName: "Wildcats", periodFormat: "quarters", periodLengthMinutes: 10)
+        context.insert(fixture)
+        let a = UUID(), ghost = UUID()
+        fixture.currentPeriod = 2
+        fixture.elapsedSeconds = 300
+        fixture.onFieldPlayerIDs = [a.uuidString]
+
+        fixture.applyLineup(selected: [ghost.uuidString], names: [:], in: context)
+
+        #expect(fixture.events.contains { $0.playerID == a && $0.eventKind == .substitutionOut && $0.elapsedSeconds == 300 })
+        #expect(fixture.onFieldPlayerIDs.isEmpty)
+    }
+
+    @Test func leavingOffRosterPlayerKeepsTheirLastKnownName() throws {
+        let context = try makeContext()
+        let fixture = Fixture(sport: .basketball, opponentName: "Wildcats", periodFormat: "quarters", periodLengthMinutes: 10)
+        context.insert(fixture)
+        let ghost = UUID(), a = UUID()
+        fixture.currentPeriod = 2
+        fixture.elapsedSeconds = 300
+        fixture.logPlayerEvent(.substitutionIn, playerID: ghost, playerName: "Gus", detail: "", in: context)
+        fixture.onFieldPlayerIDs = [ghost.uuidString]
+
+        fixture.applyLineup(selected: [a.uuidString], names: [a.uuidString: "Ann"], in: context)
+
+        #expect(fixture.events.contains { $0.playerID == ghost && $0.eventKind == .substitutionOut && $0.playerName == "Gus" })
+    }
+
+    @Test func roundTripSubstitutionAtTipOffDoesNotCreditTheReturningPlayer() throws {
+        let context = try makeContext()
+        let fixture = Fixture(sport: .basketball, opponentName: "Wildcats", periodFormat: "quarters", periodLengthMinutes: 10)
+        context.insert(fixture)
+        let a = UUID(), b = UUID(), c = UUID(), d = UUID()
+        let names = [a: "Ann", b: "Ben", c: "Cy", d: "Dee"].reduce(into: [String: String]()) { $0[$1.key.uuidString] = $1.value }
+
+        fixture.applyLineup(selected: [a.uuidString, b.uuidString], names: names, in: context)
+
+        // Substitution sheet, all at 0:00: A off for C, then C off for A (A is back on).
+        fixture.logPlayerEvent(.substitutionOut, playerID: a, playerName: "Ann", detail: "", in: context)
+        fixture.logPlayerEvent(.substitutionIn, playerID: c, playerName: "Cy", detail: "", in: context)
+        fixture.logPlayerEvent(.substitutionOut, playerID: c, playerName: "Cy", detail: "", in: context)
+        fixture.logPlayerEvent(.substitutionIn, playerID: a, playerName: "Ann", detail: "", in: context)
+        fixture.onFieldPlayerIDs = [a.uuidString, b.uuidString]
+
+        // Lineup sheet at 0:00 now swaps A for D. Play has already been substituted, so this is not a correction.
+        fixture.applyLineup(selected: [b.uuidString, d.uuidString], names: names, in: context)
+
+        fixture.elapsedSeconds = 60
+        let totals = fixture.minutesPlayedSeconds()
+        #expect((totals[a] ?? 0) == 0)
+        #expect(totals[b] == 60)
+        #expect(totals[d] == 60)
     }
 
     @Test func tipOffCorrectionReplacesTheStartingLineup() throws {

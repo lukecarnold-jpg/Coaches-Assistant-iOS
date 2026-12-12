@@ -39,7 +39,7 @@ struct FixtureAttendanceView: View {
                                 set: { setAbsent($0, for: attendance) }
                             ))
                             .labelsHidden()
-                            .accessibilityValue(attendance.isAbsent ? "Absent" : "Present")
+                            .accessibilityValue(attendance.isAbsent ? Text("Absent") : Text("Present"))
                         }
                     }
                 }

@@ -234,8 +234,16 @@ struct DataDeletionSheet: View {
     }
 
     private func performDeletion() {
-        // Deletes run in their own context. If the save fails, nothing is written,
-        // and any unsaved edits elsewhere in the app stay on the main context.
+        // Save first, so edits not yet autosaved are in the store and the deletes below
+        // (run in their own context) can't miss them.
+        do {
+            try modelContext.save()
+        } catch {
+            showDeletionFailed = true
+            return
+        }
+        // Deletes run in their own context. If that save fails, nothing is written,
+        // and the main context keeps its edits.
         let context = ModelContext(modelContext.container)
         do {
             let allFixtures = try context.fetch(FetchDescriptor<Fixture>())

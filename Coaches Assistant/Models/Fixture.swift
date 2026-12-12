@@ -92,26 +92,35 @@ final class Fixture {
     /// left the roster.
     ///
     /// Only a lineup set at tip-off becomes the starting lineup, and a correction made
-    /// before play replaces it. Any other change is logged as substitutions at the
-    /// current clock, so playing time is never credited from minute 0 to a player who
-    /// joined later.
+    /// before any substitution replaces it. Any other change is logged as substitutions
+    /// at the current clock, so playing time is never credited from minute 0 to a
+    /// player who joined later.
     func applyLineup(selected requested: Set<String>, names: [String: String], in context: ModelContext) {
         let selected = requested.filter { names[$0] != nil }
-        guard !selected.isEmpty else { return }
         let previous = Set(onFieldPlayerIDs)
         let isTipOff = currentPeriod == 1 && currentElapsedSeconds() == 0
+        // "Nothing has happened yet": no event after 0:00, and no player substitution at 0:00
+        // either. Without the substitution check, a player subbed off and back on at 0:00
+        // would be credited with minutes they never played.
         let nothingHasHappenedYet = !events.contains { $0.periodNumber > 1 || $0.elapsedSeconds > 0 }
+        let hasSubstitutions = events.contains {
+            $0.playerID != nil && ($0.eventKind == .substitutionIn || $0.eventKind == .substitutionOut)
+        }
         let isFirstLineup = previous.isEmpty && startingLineupIDs.isEmpty
         // Still the starting lineup (no changes since tip-off), so a correction replaces it.
         let isCorrectingStartingLineup = !previous.isEmpty && Set(startingLineupIDs) == previous
+        let isStartingLineup = isTipOff && nothingHasHappenedYet && !hasSubstitutions
+            && !selected.isEmpty && (isFirstLineup || isCorrectingStartingLineup)
 
-        if isTipOff && nothingHasHappenedYet && (isFirstLineup || isCorrectingStartingLineup) {
+        if isStartingLineup {
             startingLineupIDs = Array(selected)
             onFieldPlayerIDs = Array(selected)
 
             let playerNames = selected.compactMap { names[$0] }.sorted().joined(separator: ", ")
             let detail = "Starting lineup: \(playerNames)"
-            if let existing = events.first(where: { $0.playerID == nil && $0.detail.hasPrefix("Starting lineup:") }) {
+            if let existing = events.first(where: {
+                $0.playerID == nil && $0.eventKind == .substitutionIn && $0.detail.hasPrefix("Starting lineup:")
+            }) {
                 existing.detail = detail
             } else {
                 let event = FixtureEvent(
@@ -129,12 +138,22 @@ final class Fixture {
 
         let elapsed = currentElapsedSeconds()
         for idString in previous.subtracting(selected) {
-            logLineupEvent(.substitutionOut, idString: idString, name: names[idString] ?? "", detail: "Out (lineup change)", elapsed: elapsed, in: context)
+            let name = names[idString] ?? lastKnownName(for: idString)
+            logLineupEvent(.substitutionOut, idString: idString, name: name, detail: "Out (lineup change)", elapsed: elapsed, in: context)
         }
         for idString in selected.subtracting(previous) {
             logLineupEvent(.substitutionIn, idString: idString, name: names[idString] ?? "", detail: "In (lineup change)", elapsed: elapsed, in: context)
         }
         onFieldPlayerIDs = Array(selected)
+    }
+
+    /// The name a player was last logged under, for players no longer on the roster.
+    private func lastKnownName(for idString: String) -> String {
+        guard let playerID = UUID(uuidString: idString) else { return "" }
+        return events
+            .filter { $0.playerID == playerID && !$0.playerName.isEmpty }
+            .max { $0.timestamp < $1.timestamp }?
+            .playerName ?? ""
     }
 
     /// Logs an event for a player (or a plain event when `playerID` is nil) in the current

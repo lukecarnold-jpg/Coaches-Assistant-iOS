@@ -1,5 +1,6 @@
 import ActivityKit
 import Foundation
+import SwiftData
 
 /// Starts, updates and ends the Lock Screen / Dynamic Island Live Activity for a
 /// live match. Driven from `FixtureDetailView` whenever the match state changes.
@@ -35,12 +36,12 @@ enum MatchLiveActivityController {
         )
     }
 
-    /// Brings the Live Activity in line with the match: starts one the first time
-    /// the clock runs, updates it on every change, and ends it at full time.
     /// Match IDs with a start already queued. Only one start per match can wait, and it
     /// reads the match's state when it runs, so later changes are never lost.
     private static var pendingStarts: Set<String> = []
 
+    /// Brings the Live Activity in line with the match: starts one the first time
+    /// the clock runs, updates it on every change, and ends it at full time.
     static func sync(_ fixture: Fixture) {
         let matchID = fixture.fixtureID.uuidString
         let isEnded = fixture.isEnded
@@ -61,8 +62,13 @@ enum MatchLiveActivityController {
         // Queued behind any pending end or update for this match, so the start can't race them.
         enqueue {
             defer { pendingStarts.remove(matchID) }
-            guard activity(for: matchID) == nil, !fixture.isEnded, fixture.clockIsRunning else { return }
-            let startContent = ActivityContent(state: state(for: fixture), staleDate: nil)
+            // The fixture may have been deleted while this start waited, so check it's
+            // still alive before reading any of its properties.
+            guard !fixture.isDeleted, activity(for: matchID) == nil else { return }
+            guard !fixture.isEnded, fixture.clockIsRunning else { return }
+            let latest = state(for: fixture)
+            // Same stale date as updates, so the first activity also goes stale when the period ends.
+            let startContent = ActivityContent(state: latest, staleDate: latest.periodEndsAt)
             do {
                 _ = try Activity.request(attributes: attributes(for: fixture), content: startContent)
             } catch {
