@@ -129,7 +129,9 @@ struct SettingsView: View {
         .sheet(item: $editingProvider) { provider in
             if provider == .custom {
                 CustomProviderConfigView(currentKey: keyStore.apiKey(for: provider)) { newValue in
-                    if !keyStore.setAPIKey(newValue, for: provider) { showKeySaveError = true }
+                    let saved = keyStore.setAPIKey(newValue, for: provider)
+                    if !saved { showKeySaveError = true }
+                    return saved
                 }
             } else {
                 APIKeyInputView(provider: provider, currentKey: keyStore.apiKey(for: provider)) { newValue in

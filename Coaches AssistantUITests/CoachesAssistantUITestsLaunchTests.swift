@@ -20,6 +20,8 @@ final class CoachesAssistantUITestsLaunchTests: XCTestCase {
     @MainActor
     func testLaunch() throws {
         let app = XCUIApplication()
+        // Use the in-memory store, so the launch test never touches the on-disk store.
+        app.launchArguments = ["-uiTesting"]
         app.launch()
 
         // Insert steps here to perform after app launch but before taking a screenshot,

@@ -1,5 +1,6 @@
 import ActivityKit
 import Foundation
+import SwiftData
 
 /// Starts, updates and ends the Lock Screen / Dynamic Island Live Activity for a
 /// live match. Driven from `FixtureDetailView` whenever the match state changes.
@@ -35,26 +36,71 @@ enum MatchLiveActivityController {
         )
     }
 
+    /// Match IDs with a start already queued. Only one start per match can wait, and it
+    /// reads the match's state when it runs, so later changes are never lost.
+    private static var pendingStarts: Set<String> = []
+
     /// Brings the Live Activity in line with the match: starts one the first time
     /// the clock runs, updates it on every change, and ends it at full time.
     static func sync(_ fixture: Fixture) {
         let matchID = fixture.fixtureID.uuidString
         let isEnded = fixture.isEnded
-        let content = ActivityContent(state: state(for: fixture), staleDate: nil)
+        let currentState = state(for: fixture)
+        // Once the running period is due to end, the content is out of date until the app next updates it.
+        let content = ActivityContent(state: currentState, staleDate: currentState.periodEndsAt)
 
         if activity(for: matchID) != nil {
-            Task { await apply(content, toMatch: matchID, ending: isEnded) }
+            enqueue { await apply(content, toMatch: matchID, ending: isEnded) }
             return
         }
 
         // Only start once the match is actually underway, and only if the person
         // allows Live Activities for the app.
         guard !isEnded, fixture.clockIsRunning, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        do {
-            _ = try Activity.request(attributes: attributes(for: fixture), content: content)
-        } catch {
-            print("Couldn't start Live Activity: \(error)")
+        guard !pendingStarts.contains(matchID) else { return }
+        pendingStarts.insert(matchID)
+        let context = fixture.modelContext
+        // Queued behind any pending end or update for this match, so the start can't race them.
+        enqueue {
+            defer { pendingStarts.remove(matchID) }
+            // Look the match up again rather than trusting the object captured above. It may
+            // have been deleted from another context (Settings) while this start waited.
+            guard let live = liveFixture(matchID: matchID, in: context), activity(for: matchID) == nil else { return }
+            guard !live.isEnded, live.clockIsRunning else { return }
+            let latest = state(for: live)
+            // Same stale date as updates, so the first activity also goes stale when the period ends.
+            let startContent = ActivityContent(state: latest, staleDate: latest.periodEndsAt)
+            do {
+                _ = try Activity.request(attributes: attributes(for: live), content: startContent)
+            } catch {
+                print("Couldn't start Live Activity: \(error)")
+            }
         }
+    }
+
+    /// The match with this ID as it is in `context` now, or nil if it no longer exists.
+    private static func liveFixture(matchID: String, in context: ModelContext?) -> Fixture? {
+        guard let context, let id = UUID(uuidString: matchID) else { return nil }
+        let descriptor = FetchDescriptor<Fixture>(predicate: #Predicate { $0.fixtureID == id })
+        return try? context.fetch(descriptor).first
+    }
+
+    /// The most recent queued update. Each new update waits for it, so updates reach
+    /// the system in the order they were made and an older one can't overwrite a newer one.
+    private static var pendingUpdate: Task<Void, Never>?
+
+    private static func enqueue(_ work: @escaping () async -> Void) {
+        let previous = pendingUpdate
+        pendingUpdate = Task {
+            await previous?.value
+            await work()
+        }
+    }
+
+    /// Removes the Live Activity for a match that has been deleted, so it doesn't stay
+    /// on the Lock Screen after the match is gone.
+    static func end(matchID: String) {
+        enqueue { await dismiss(matchID: matchID) }
     }
 
     nonisolated private static func activity(for matchID: String) -> Activity<MatchActivityAttributes>? {
@@ -71,5 +117,11 @@ enum MatchLiveActivityController {
         } else {
             await existing.update(content)
         }
+    }
+
+    @concurrent
+    nonisolated private static func dismiss(matchID: String) async {
+        guard let existing = activity(for: matchID) else { return }
+        await existing.end(nil, dismissalPolicy: .immediate)
     }
 }

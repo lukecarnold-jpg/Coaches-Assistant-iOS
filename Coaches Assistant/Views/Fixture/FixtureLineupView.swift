@@ -95,11 +95,11 @@ struct FixtureLineupView: View {
             }
         }
         .onAppear {
-            if !fixture.onFieldPlayerIDs.isEmpty {
-                selectedIDStrings = Set(fixture.onFieldPlayerIDs)
-            } else {
-                selectedIDStrings = Set(fixture.startingLineupIDs)
-            }
+            // Keep only players the picker can show. A roster player deleted while on
+            // the field would otherwise hold a slot that can't be deselected.
+            let selectable = Set(eligiblePlayers.map { $0.playerID.uuidString })
+            let saved = fixture.onFieldPlayerIDs.isEmpty ? fixture.startingLineupIDs : fixture.onFieldPlayerIDs
+            selectedIDStrings = Set(saved).intersection(selectable)
         }
     }
 
@@ -129,63 +129,8 @@ struct FixtureLineupView: View {
     }
 
     private func applyLineup() {
-        let previousIDs = Set(fixture.onFieldPlayerIDs)
-
-        if previousIDs.isEmpty {
-            // First time the lineup is set — record it as a single "starting
-            // lineup" event rather than N individual sub-ins.
-            fixture.startingLineupIDs = Array(selectedIDStrings)
-            fixture.onFieldPlayerIDs = Array(selectedIDStrings)
-
-            let playerNames = players
-                .filter { selectedIDStrings.contains($0.playerID.uuidString) }
-                .map { $0.name }
-                .joined(separator: ", ")
-
-            let event = FixtureEvent(
-                fixture: fixture,
-                eventType: .substitutionIn,
-                detail: "Starting lineup: \(playerNames)",
-                periodNumber: fixture.currentPeriod,
-                elapsedSeconds: fixture.currentElapsedSeconds()
-            )
-            modelContext.insert(event)
-            fixture.events.append(event)
-        } else {
-            let leaving = previousIDs.subtracting(selectedIDStrings)
-            let entering = selectedIDStrings.subtracting(previousIDs)
-            let elapsed = fixture.currentElapsedSeconds()
-
-            for idString in leaving {
-                guard let player = players.first(where: { $0.playerID.uuidString == idString }) else { continue }
-                let event = FixtureEvent(
-                    fixture: fixture,
-                    eventType: .substitutionOut,
-                    playerID: player.playerID,
-                    playerName: player.name,
-                    detail: "Out (lineup change)",
-                    periodNumber: fixture.currentPeriod,
-                    elapsedSeconds: elapsed
-                )
-                modelContext.insert(event)
-                fixture.events.append(event)
-            }
-            for idString in entering {
-                guard let player = players.first(where: { $0.playerID.uuidString == idString }) else { continue }
-                let event = FixtureEvent(
-                    fixture: fixture,
-                    eventType: .substitutionIn,
-                    playerID: player.playerID,
-                    playerName: player.name,
-                    detail: "In (lineup change)",
-                    periodNumber: fixture.currentPeriod,
-                    elapsedSeconds: elapsed
-                )
-                modelContext.insert(event)
-                fixture.events.append(event)
-            }
-            fixture.onFieldPlayerIDs = Array(selectedIDStrings)
-        }
+        let names = Dictionary(players.map { ($0.playerID.uuidString, $0.name) }, uniquingKeysWith: { first, _ in first })
+        fixture.applyLineup(selected: selectedIDStrings, names: names, in: modelContext)
         dismiss()
     }
 }

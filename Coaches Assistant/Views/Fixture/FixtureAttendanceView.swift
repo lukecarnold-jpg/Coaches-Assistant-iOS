@@ -33,11 +33,13 @@ struct FixtureAttendanceView: View {
                                     .foregroundStyle(attendance.isAbsent ? .secondary : .primary)
                             }
                             Spacer()
-                            Toggle("", isOn: Binding(
+                            // The label is hidden visually but still announced by VoiceOver.
+                            Toggle(attendance.playerName, isOn: Binding(
                                 get: { attendance.isAbsent },
                                 set: { setAbsent($0, for: attendance) }
                             ))
                             .labelsHidden()
+                            .accessibilityValue(attendance.isAbsent ? Text("Absent") : Text("Present"))
                         }
                     }
                 }
@@ -57,16 +59,6 @@ struct FixtureAttendanceView: View {
         guard isAbsent, fixture.onFieldPlayerIDs.contains(attendance.playerID.uuidString) else { return }
 
         fixture.onFieldPlayerIDs.removeAll { $0 == attendance.playerID.uuidString }
-        let event = FixtureEvent(
-            fixture: fixture,
-            eventType: .substitutionOut,
-            playerID: attendance.playerID,
-            playerName: attendance.playerName,
-            detail: "Marked absent",
-            periodNumber: fixture.currentPeriod,
-            elapsedSeconds: fixture.currentElapsedSeconds()
-        )
-        modelContext.insert(event)
-        fixture.events.append(event)
+        fixture.logPlayerEvent(.substitutionOut, playerID: attendance.playerID, playerName: attendance.playerName, detail: "Marked absent", in: modelContext)
     }
 }

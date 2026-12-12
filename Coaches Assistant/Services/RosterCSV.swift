@@ -101,11 +101,6 @@ nonisolated enum RosterCSV {
         return parts.joined(separator: " ")
     }
 
-    static func columnIndex(header: String, candidates: [String]) -> Int? {
-        let cols = (parseRows(header).first ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-        return columnIndex(in: cols, candidates: candidates)
-    }
-
     private static func columnIndex(in header: [String], candidates: [String], excluding excluded: Int? = nil) -> Int? {
         for (i, col) in header.enumerated() where i != excluded {
             let words = Set(col.components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "#")).inverted).filter { !$0.isEmpty })
@@ -165,11 +160,6 @@ nonisolated enum RosterCSV {
             rows.append(row)
         }
         return rows
-    }
-
-    /// Parses a single CSV line. Kept for callers that already have one line.
-    static func parseLine(_ line: String) -> [String] {
-        parseRows(line).first ?? [""]
     }
 
     static func escape(_ value: String) -> String {

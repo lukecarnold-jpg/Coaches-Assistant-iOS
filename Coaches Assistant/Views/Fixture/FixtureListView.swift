@@ -47,7 +47,9 @@ struct FixtureListView: View {
 
     private func deleteFixtures(offsets: IndexSet) {
         for index in offsets {
-            modelContext.delete(fixtures[index])
+            let fixture = fixtures[index]
+            MatchLiveActivityController.end(matchID: fixture.fixtureID.uuidString)
+            modelContext.delete(fixture)
         }
     }
 }

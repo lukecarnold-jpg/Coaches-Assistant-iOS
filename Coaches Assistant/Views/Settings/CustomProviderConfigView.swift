@@ -3,20 +3,22 @@ import SwiftUI
 struct CustomProviderConfigView: View {
     @Environment(\.dismiss) private var dismiss
     let currentKey: String
-    let onSaveKey: (String) -> Void
+    let onSaveKey: (String) -> Bool
 
-    @Bindable private var settings = CustomProviderSettings.shared
+    // Edited as local copies and written to the shared settings only on Save, so Cancel discards changes.
     @State private var inputKey = ""
+    @State private var baseURL = ""
+    @State private var model = ""
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Base URL", text: $settings.baseURL)
+                    TextField("Base URL", text: $baseURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    TextField("Model Name", text: $settings.model)
+                    TextField("Model Name", text: $model)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 } header: {
@@ -41,12 +43,20 @@ struct CustomProviderConfigView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        onSaveKey(inputKey)
+                        // Settings are written only if the key saved, so a failed save changes nothing.
+                        if onSaveKey(inputKey) {
+                            CustomProviderSettings.shared.baseURL = baseURL
+                            CustomProviderSettings.shared.model = model
+                        }
                         dismiss()
                     }
                 }
             }
-            .onAppear { inputKey = currentKey }
+            .onAppear {
+                inputKey = currentKey
+                baseURL = CustomProviderSettings.shared.baseURL
+                model = CustomProviderSettings.shared.model
+            }
         }
     }
 }

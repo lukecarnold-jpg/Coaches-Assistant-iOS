@@ -62,15 +62,17 @@ struct MatchScoreboard<Match: TimedMatch>: View {
 
     private func scoreColumn(title: String, score: Int, plusTint: Color, teamLabel: String, onMinus: @escaping () -> Void, onPlus: @escaping () -> Void) -> some View {
         VStack(spacing: 4) {
+            // The score carries the spoken name, so VoiceOver doesn't read "US" as "U.S.".
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .accessibilityHidden(true)
             Text("\(score)")
                 .font(.system(size: scoreSize, weight: .bold, design: .rounded))
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
-                .accessibilityLabel("\(title) score \(score)")
+                .accessibilityLabel("\(teamLabel) score \(score)")
             if !match.isEnded {
                 HStack(spacing: 8) {
                     Button(action: onMinus) {
@@ -118,6 +120,15 @@ struct MatchClockSection<Match: TimedMatch>: View {
     @State private var showResetConfirm = false
     @State private var showManualClock = false
     @ScaledMetric(relativeTo: .title) private var clockSize: CGFloat = 30
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// Stops a clock whose period ran out while this view wasn't showing, or while
+    /// the app was in the background. `onChange` alone misses those cases.
+    private func stopClockIfExpired() {
+        if match.clockIsRunning && match.clockHasExpired() {
+            match.stopClock()
+        }
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1.0)) { context in
@@ -186,6 +197,10 @@ struct MatchClockSection<Match: TimedMatch>: View {
                     UINotificationFeedbackGenerator().notificationOccurred(.warning)
                 }
             }
+            .onAppear { stopClockIfExpired() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { stopClockIfExpired() }
+            }
         }
         .sheet(isPresented: $showManualClock) {
             ManualClockView(
@@ -235,7 +250,8 @@ struct ManualClockView: View {
     /// Mirrors `TimedMatch.isValidRemainingTime` without needing the match itself.
     private var isValid: Bool {
         guard let parsed else { return false }
-        return parsed.minutes >= 0 && (0...59).contains(parsed.seconds) && parsed.minutes * 60 + parsed.seconds <= periodLengthSeconds
+        // Bound minutes before multiplying so absurd input can't overflow `minutes * 60`.
+        return parsed.minutes >= 0 && parsed.minutes <= periodLengthSeconds / 60 && (0...59).contains(parsed.seconds) && parsed.minutes * 60 + parsed.seconds <= periodLengthSeconds
     }
 
     var body: some View {
