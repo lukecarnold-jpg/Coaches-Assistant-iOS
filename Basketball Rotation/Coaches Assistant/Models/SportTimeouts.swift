@@ -33,9 +33,11 @@ nonisolated struct TimeoutRules: Equatable {
         }
     }
 
-    /// Seconds left in a timeout called at `calledAt`, never below zero.
+    /// Seconds left in a timeout called at `calledAt`. Clamped to 0...durationSeconds,
+    /// so a device clock that moves backwards can't make the countdown exceed the length.
     func secondsRemaining(calledAt: Date, now: Date) -> Int {
-        max(0, durationSeconds - Int(now.timeIntervalSince(calledAt)))
+        let elapsed = min(max(0, Int(now.timeIntervalSince(calledAt))), durationSeconds)
+        return durationSeconds - elapsed
     }
 }
 
@@ -105,12 +107,16 @@ extension Fixture {
         return true
     }
 
-    /// Seconds left in the most recent timeout, or nil once it has finished or if the
-    /// sport has no timeouts. Derived from the event timestamp, so it survives the app
-    /// being backgrounded.
+    /// Seconds left in the most recent timeout, or nil when no timeout is running.
+    /// A timeout stops running when its time is up, when the clock is restarted, when
+    /// the period advances, or when the fixture ends. Derived from the event timestamp,
+    /// so it survives the app being backgrounded.
     func activeTimeoutSecondsRemaining(now: Date = Date()) -> Int? {
         guard let rules = sportValue.timeoutRules,
-              let latest = events.filter({ $0.eventKind == .timeout }).max(by: { $0.timestamp < $1.timestamp })
+              !isEnded,
+              !clockIsRunning,
+              let latest = events.filter({ $0.eventKind == .timeout }).max(by: { $0.timestamp < $1.timestamp }),
+              latest.periodNumber == currentPeriod
         else { return nil }
         let left = rules.secondsRemaining(calledAt: latest.timestamp, now: now)
         return left > 0 ? left : nil

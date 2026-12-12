@@ -73,12 +73,6 @@ struct FixtureDetailView: View {
                 MatchClockSection(match: fixture) {
                     fixture.resetClock(in: modelContext)
                 }
-                // Re-renders each second so the countdown stays current.
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    if let seconds = fixture.activeTimeoutSecondsRemaining(now: context.date) {
-                        TimeoutCountdownBanner(seconds: seconds)
-                    }
-                }
                 if fixture.onFieldPlayerIDs.isEmpty && !fixture.isEnded {
                     LineupBanner(starterCount: rules.onFieldCount) { showLineupSetup = true }
                 }
@@ -98,6 +92,20 @@ struct FixtureDetailView: View {
         }
         .navigationTitle("vs \(fixture.opponentName)")
         .navigationBarTitleDisplayMode(.inline)
+        // Pinned under the navigation bar, so it stays visible while scrolling.
+        // Only sports with timeouts get the per-second timeline, and an inactive
+        // timeline has zero height, so it adds no space.
+        .safeAreaInset(edge: .top) {
+            if sport.timeoutRules != nil {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    if let seconds = fixture.activeTimeoutSecondsRemaining(now: context.date) {
+                        TimeoutCountdownBanner(seconds: seconds)
+                            .padding(.horizontal)
+                            .padding(.top, 4)
+                    }
+                }
+            }
+        }
         .keepsScreenAwake(fixture.isGameDayModeActive && !fixture.isEnded)
         // Mirror score, period and clock to the Lock Screen / Dynamic Island.
         .onAppear { MatchLiveActivityController.sync(fixture) }

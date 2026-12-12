@@ -149,6 +149,55 @@ struct TimeoutTests {
         #expect(fixture.teamTimeoutsRemaining() == nil)
     }
 
+    @Test func countdownClampsWhenDeviceClockMovesBackwards() {
+        let rules = TimeoutRules(durationSeconds: 60, perMatch: 5, perPeriod: nil, allowedInOvertime: true)
+        let calledAt = Date(timeIntervalSince1970: 1_000)
+        #expect(rules.secondsRemaining(calledAt: calledAt, now: calledAt.addingTimeInterval(-30)) == 60)
+    }
+
+    @Test func countdownClearsWhenClockRestarts() throws {
+        let context = try makeContext()
+        let fixture = makeFixture(.basketball, format: "quarters", minutes: 10)
+        context.insert(fixture)
+        fixture.startClock()
+        fixture.callTimeout(by: .team, in: context)
+        #expect(fixture.activeTimeoutSecondsRemaining() != nil)
+
+        fixture.startClock()
+        #expect(fixture.activeTimeoutSecondsRemaining() == nil)
+    }
+
+    @Test func countdownClearsWhenPeriodAdvances() throws {
+        let context = try makeContext()
+        let fixture = makeFixture(.basketball, format: "quarters", minutes: 10)
+        context.insert(fixture)
+        fixture.callTimeout(by: .team, in: context)
+        #expect(fixture.activeTimeoutSecondsRemaining() != nil)
+
+        fixture.advancePeriod(in: context)
+        #expect(fixture.activeTimeoutSecondsRemaining() == nil)
+    }
+
+    @Test func countdownClearsWhenFixtureEnds() throws {
+        let context = try makeContext()
+        let fixture = makeFixture(.basketball, format: "quarters", minutes: 10)
+        context.insert(fixture)
+        fixture.callTimeout(by: .team, in: context)
+
+        fixture.endFixture(in: context)
+        #expect(fixture.activeTimeoutSecondsRemaining() == nil)
+    }
+
+    @Test func opponentTimeoutAcceptedWhenTeamHasNoneLeft() throws {
+        let context = try makeContext()
+        let fixture = makeFixture(.basketball, format: "quarters", minutes: 10)
+        context.insert(fixture)
+        for _ in 0..<5 {
+            fixture.callTimeout(by: .team, in: context)
+        }
+        #expect(fixture.callTimeout(by: .opponent, in: context))
+    }
+
     @Test func timeoutRowTitlesDistinguishTeams() {
         let team = FixtureEvent(fixture: nil, eventType: .timeout, actionCode: TimeoutCaller.team.rawValue)
         let opponent = FixtureEvent(fixture: nil, eventType: .timeout, actionCode: TimeoutCaller.opponent.rawValue)
