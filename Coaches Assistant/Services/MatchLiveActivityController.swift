@@ -65,7 +65,7 @@ enum MatchLiveActivityController {
             defer { pendingStarts.remove(matchID) }
             // Look the match up again rather than trusting the object captured above. It may
             // have been deleted from another context (Settings) while this start waited. A match
-            // that was never saved has no context to look up in, so its start is skipped.
+            // that isn't in a context yet has nothing to look up, so its start is skipped.
             let live: Fixture
             do {
                 guard let found = try liveFixture(matchID: matchID, in: context) else { return }
@@ -91,7 +91,7 @@ enum MatchLiveActivityController {
     private static func liveFixture(matchID: String, in context: ModelContext?) throws -> Fixture? {
         guard let context, let id = UUID(uuidString: matchID) else { return nil }
         let descriptor = FetchDescriptor<Fixture>(predicate: #Predicate { $0.fixtureID == id })
-        // A fetch can still return an object that another context has deleted, so check it too.
+        // Also skip a match whose deletion is pending in this context.
         guard let match = try context.fetch(descriptor).first, !match.isDeleted else { return nil }
         return match
     }
