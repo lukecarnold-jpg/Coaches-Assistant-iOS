@@ -66,7 +66,8 @@ enum MatchLiveActivityController {
             // Look the match up again rather than trusting the object captured above. It may
             // have been deleted from another context (Settings) while this start waited. A match
             // that had no context when this start was queued is skipped. Other early exits below
-            // (a lookup error, an existing activity, an ended match or a stopped clock) return without starting.
+            // (a lookup error, an existing activity, an ended match or a stopped clock)
+            // return without starting.
             let live: Fixture
             do {
                 guard let found = try liveFixture(matchID: matchID, in: context) else { return }
