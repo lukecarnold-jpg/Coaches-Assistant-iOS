@@ -65,7 +65,8 @@ enum MatchLiveActivityController {
             defer { pendingStarts.remove(matchID) }
             // Look the match up again rather than trusting the object captured above. It may
             // have been deleted from another context (Settings) while this start waited. A match
-            // that had no context when this start was queued is skipped.
+            // that had no context when this start was queued is skipped. Other early exits below
+            // (a lookup error, an existing activity, an ended match or a stopped clock) return without starting.
             let live: Fixture
             do {
                 guard let found = try liveFixture(matchID: matchID, in: context) else { return }
@@ -88,7 +89,7 @@ enum MatchLiveActivityController {
     }
 
     /// The match with this ID as it is in `context` now. Returns nil if there's no context, the ID
-    /// isn't valid, or the match is gone or being deleted from that context.
+    /// isn't valid, or the match is gone or being deleted from that context. Throws if the fetch fails.
     private static func liveFixture(matchID: String, in context: ModelContext?) throws -> Fixture? {
         guard let context, let id = UUID(uuidString: matchID) else { return nil }
         let descriptor = FetchDescriptor<Fixture>(predicate: #Predicate { $0.fixtureID == id })
